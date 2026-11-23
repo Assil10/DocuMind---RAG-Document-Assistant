@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-documind p {
+  margin-bottom: 0.75rem;
+  line-height: 1.65;
+}
+.prose-documind p:last-child {
+  margin-bottom: 0;
+}
+.prose-documind ul,
+.prose-documind ol {
+  margin: 0.5rem 0 0.75rem 1.25rem;
+}
+.prose-documind ul {
+  list-style-type: disc;
+}
+.prose-documind ol {
+  list-style-type: decimal;
+}
+.prose-documind li {
+  margin-bottom: 0.25rem;
+  line-height: 1.6;
+}
+.prose-documind pre {
+  margin: 0.75rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.prose-documind code {
+  font-size: 0.85em;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+}
+.prose-documind pre code {
+  padding: 0;
+  background: transparent;
+}
+.prose-documind h1,
+.prose-documind h2,
+.prose-documind h3 {
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+}
+.prose-documind blockquote {
+  padding-left: 0.875rem;
+  margin: 0.75rem 0;
+  opacity: 0.85;
+  font-style: italic;
+}

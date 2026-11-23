@@ -1,0 +1,17 @@
+services:
+  documind:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - GEMINI_GENERATION_MODEL=${GEMINI_GENERATION_MODEL:-gemini-4-hydrogen}
+      - GEMINI_EMBEDDING_MODEL=${GEMINI_EMBEDDING_MODEL:-gemini-embedding-2}
+      - MAX_FILE_SIZE_MB=${MAX_FILE_SIZE_MB:-15}
+    volumes:
+      - documind_data:/app/data
+
+volumes:
+  documind_data:

@@ -1,0 +1,6 @@
+{
+  "name": "DocuMind",
+  "description": "AI-powered Document Intelligence & Retrieval-Augmented Generation (RAG) platform with multi-format document ingestion, vector search, grounded Gemini Q&A, verified citations, and retrieval evaluation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
