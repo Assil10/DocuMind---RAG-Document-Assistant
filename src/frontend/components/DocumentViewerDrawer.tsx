@@ -69,7 +69,7 @@ export function DocumentViewerDrawer({
     return (
       <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-300">
         {text.slice(0, idx)}
-        <mark className="rounded bg-indigo-100 px-1 py-0.5 text-slate-900 dark:bg-indigo-900/60 dark:text-indigo-100">
+        <mark className="rounded bg-blue-100 px-1 py-0.5 text-slate-900 dark:bg-blue-500/25 dark:text-blue-100">
           {text.slice(idx, matchEnd)}
         </mark>
         {text.slice(matchEnd)}
@@ -79,14 +79,14 @@ export function DocumentViewerDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/40 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-label="Document Inspector"
     >
-      <div className="flex h-full w-full max-w-3xl flex-col border-l border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex h-full w-full max-w-3xl flex-col border-l border-slate-200 bg-white dark:border-white/[0.08] dark:bg-[#111318]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-white/[0.07]">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>Document Inspector</span>
@@ -123,7 +123,7 @@ export function DocumentViewerDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.06] dark:hover:text-slate-100"
             aria-label="Close document inspector"
           >
             <X className="h-5 w-5" />
@@ -132,8 +132,8 @@ export function DocumentViewerDrawer({
 
         {/* Cited Passage Banner */}
         {highlightCitation && (
-          <div className="border-b border-slate-200 bg-indigo-50/70 px-6 py-3.5 dark:border-slate-800 dark:bg-indigo-950/30">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-indigo-800 dark:text-indigo-300">
+          <div className="border-b border-slate-200 bg-blue-50/70 px-6 py-3.5 dark:border-white/[0.07] dark:bg-blue-500/10">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-blue-700 dark:text-blue-300">
               <span>
                 Cited Passage · Chunk #{highlightCitation.chunkIndex + 1}
                 {highlightCitation.pageNumber ? ` · Page ${highlightCitation.pageNumber}` : ''}
@@ -149,14 +149,14 @@ export function DocumentViewerDrawer({
         )}
 
         {/* Segmented Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 px-6 py-2.5 dark:border-slate-800">
+        <div className="flex items-center gap-2 border-b border-slate-200 px-6 py-2.5 dark:border-white/[0.07]">
           <button
             type="button"
             onClick={() => setActiveTab('text')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'text'
-                ? 'bg-slate-900 text-white dark:bg-indigo-600'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                ? 'bg-slate-900 text-white dark:bg-blue-600'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06]'
             }`}
           >
             <FileText className="h-3.5 w-3.5" />
@@ -167,8 +167,8 @@ export function DocumentViewerDrawer({
             onClick={() => setActiveTab('chunks')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
               activeTab === 'chunks'
-                ? 'bg-slate-900 text-white dark:bg-indigo-600'
-                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                ? 'bg-slate-900 text-white dark:bg-blue-600'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06]'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -180,8 +180,8 @@ export function DocumentViewerDrawer({
               onClick={() => setActiveTab('pdf')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                 activeTab === 'pdf'
-                  ? 'bg-slate-900 text-white dark:bg-indigo-600'
-                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800'
+                  ? 'bg-slate-900 text-white dark:bg-blue-600'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/[0.06]'
               }`}
             >
               Original PDF {targetPage ? `(Page ${targetPage})` : ''}
@@ -193,14 +193,14 @@ export function DocumentViewerDrawer({
         <div className="flex-1 overflow-y-auto p-6">
           {loading && (
             <div className="space-y-3">
-              <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-              <div className="h-24 w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
-              <div className="h-24 w-full animate-pulse rounded bg-slate-100 dark:bg-slate-800/70" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-white/[0.08]" />
+              <div className="h-24 w-full animate-pulse rounded bg-slate-100 dark:bg-white/[0.05]" />
+              <div className="h-24 w-full animate-pulse rounded bg-slate-100 dark:bg-white/[0.05]" />
             </div>
           )}
 
           {error && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/30 dark:text-red-300">
               {error}
             </div>
           )}
@@ -215,7 +215,7 @@ export function DocumentViewerDrawer({
                 doc.extractedPages.map((page) => (
                   <section
                     key={page.pageNumber}
-                    className="border-b border-slate-200 pb-6 last:border-b-0 dark:border-slate-800"
+                    className="border-b border-slate-200 pb-6 last:border-b-0 dark:border-white/[0.07]"
                   >
                     <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
                       <span className="tabular-nums">Page {page.pageNumber}</span>
@@ -237,10 +237,10 @@ export function DocumentViewerDrawer({
                 return (
                   <div
                     key={chunk.id}
-                    className={`rounded-lg border p-4 ${
+                    className={`rounded-xl border p-4 ${
                       isCited
-                        ? 'border-indigo-500 bg-indigo-50/50 dark:border-indigo-500 dark:bg-indigo-950/20'
-                        : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/40'
+                        ? 'border-blue-500 bg-blue-50/50 dark:border-blue-500/60 dark:bg-blue-500/10'
+                        : 'border-slate-200 bg-slate-50/60 dark:border-white/[0.07] dark:bg-[#161922]'
                     }`}
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -263,7 +263,7 @@ export function DocumentViewerDrawer({
           )}
 
           {!loading && !error && doc && activeTab === 'pdf' && isPdf && (
-            <div className="h-full min-h-[560px] overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+            <div className="h-full min-h-[560px] overflow-hidden rounded-xl border border-slate-200 dark:border-white/[0.08]">
               <iframe
                 title={doc.filename}
                 src={api.documents.getFileUrl(doc.id, targetPage)}

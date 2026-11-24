@@ -34,7 +34,7 @@ export function StatusLabel({
       );
     case 'embedding':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-indigo-700 dark:text-indigo-400">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-blue-600 dark:text-blue-400">
           <Cpu className="h-3.5 w-3.5 shrink-0" />
           {total && total > 0 ? `Embedding (${embedded ?? 0}/${total})` : 'Embedding'}
         </span>
@@ -89,7 +89,7 @@ export function ConfidenceLabel({
   }
   if (confidence === 'medium') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-400">
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400">
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
         Medium confidence
       </span>
