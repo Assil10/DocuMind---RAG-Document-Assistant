@@ -38,7 +38,7 @@ export function createDefaultRagConfig(userId: string): RagConfig {
     chunkOverlap: 150,
     embeddingModel: process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-2',
     topK: 5,
-    similarityThreshold: 0.35,
+    similarityThreshold: 0.25,
     generationModel: process.env.GEMINI_GENERATION_MODEL || 'gemini-4-hydrogen',
     maxOutputTokens: 2048,
     temperature: 0.2,

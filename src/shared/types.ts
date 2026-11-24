@@ -48,6 +48,8 @@ export interface DocumentRecord {
   fileHash: string;
   pageCount: number;
   chunkCount: number;
+  embeddedChunkCount?: number;
+  totalChunksToEmbed?: number;
   processingStatus: ProcessingStatus;
   processingError: string | null;
   embeddingModel: string | null;

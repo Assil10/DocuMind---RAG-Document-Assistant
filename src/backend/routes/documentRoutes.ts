@@ -56,7 +56,7 @@ documentRouter.post('/upload', upload.array('files', 10), async (req: Authentica
 
   const results: Array<{
     filename: string;
-    status: 'indexed' | 'duplicate' | 'failed';
+    status: 'indexed' | 'processing' | 'duplicate' | 'failed';
     document?: Omit<DocumentRecord, 'extractedPages'>;
     error?: string;
   }> = [];
@@ -130,15 +130,16 @@ documentRouter.post('/upload', upload.array('files', 10), async (req: Authentica
     });
 
     try {
-      const indexed = await processDocumentIngestion({
+      const processed = await processDocumentIngestion({
         documentId: docId,
         userId,
         buffer: file.buffer,
+        backgroundForLargeDocs: true,
       });
-      const { extractedPages: _pages, ...summary } = indexed;
+      const { extractedPages: _pages, ...summary } = processed;
       results.push({
         filename: file.originalname,
-        status: 'indexed',
+        status: processed.processingStatus === 'indexed' ? 'indexed' : 'processing',
         document: summary,
       });
     } catch (err: unknown) {
@@ -249,7 +250,12 @@ documentRouter.post('/:id/reprocess', async (req: AuthenticatedRequest, res) => 
 
   try {
     const buffer = await store.readUploadedFile(doc.storagePath);
-    const updated = await processDocumentIngestion({ documentId: doc.id, userId, buffer });
+    const updated = await processDocumentIngestion({
+      documentId: doc.id,
+      userId,
+      buffer,
+      backgroundForLargeDocs: true,
+    });
     const { extractedPages: _pages, ...summary } = updated;
     res.json({ document: summary });
   } catch (err: unknown) {

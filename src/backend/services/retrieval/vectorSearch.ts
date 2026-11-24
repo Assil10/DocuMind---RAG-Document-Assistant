@@ -38,10 +38,78 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 
 export function tokenize(text: string): string[] {
   return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, ' ')
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
     .split(/\s+/)
     .filter((t) => t.length > 1 && !STOPWORDS.has(t));
+}
+
+const OVERVIEW_PATTERNS = [
+  /\bsummar(y|ize|ise|izing|ising)\b/i,
+  /\boverview\b/i,
+  /\bmain (idea|ideas|topic|topics|point|points|theme|themes)\b/i,
+  /\bwhat is (this|the) (document|pdf|book|file|paper|course|text) about\b/i,
+  /\bwhat does (this|the) (document|pdf|book|file|paper|course|text) (cover|say|contain|discuss|teach)\b/i,
+  /\btell me about (this|the) (document|pdf|book|file|paper|course)\b/i,
+  /\bresum(e|er)\b/i,
+  /\bzusammenfass/i,
+];
+
+export function isOverviewQuery(queryText: string): boolean {
+  const normalized = queryText.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  return OVERVIEW_PATTERNS.some((re) => re.test(normalized));
+}
+
+export function getOverviewFallbackChunks(
+  userId: string,
+  knowledgeBaseId: string,
+  chunks: DocumentChunk[],
+  topK: number
+): RetrievedChunk[] {
+  const scoped = chunks
+    .filter(
+      (c) =>
+        c.userId === userId &&
+        c.knowledgeBaseId === knowledgeBaseId &&
+        c.embedding.length > 0
+    )
+    .sort((a, b) => a.chunkIndex - b.chunkIndex);
+
+  if (scoped.length === 0) return [];
+  const count = Math.min(topK, scoped.length);
+  const picked: DocumentChunk[] = [];
+  if (scoped.length <= count) {
+    picked.push(...scoped);
+  } else {
+    const step = (scoped.length - 1) / Math.max(1, count - 1);
+    const seenIdx = new Set<number>();
+    for (let i = 0; i < count; i++) {
+      const idx = Math.min(scoped.length - 1, Math.round(i * step));
+      if (!seenIdx.has(idx)) {
+        seenIdx.add(idx);
+        picked.push(scoped[idx]);
+      }
+    }
+  }
+
+  return picked.map((chunk) => ({
+    chunkId: chunk.id,
+    documentId: chunk.documentId,
+    documentName: chunk.metadata.documentName,
+    knowledgeBaseId: chunk.knowledgeBaseId,
+    chunkIndex: chunk.chunkIndex,
+    content: chunk.content,
+    pageNumber: chunk.pageNumber,
+    startOffset: chunk.startOffset,
+    endOffset: chunk.endOffset,
+    vectorScore: 0.25,
+    lexicalScore: 0,
+    rrfScore: 0.25,
+    finalScore: 0.25,
+    heading: chunk.metadata.heading,
+  }));
 }
 
 function computeBm25Scores(queryTokens: string[], docs: DocumentChunk[]): Map<string, number> {
@@ -224,7 +292,9 @@ export function searchChunks(params: RetrievalParams): RetrievedChunk[] {
 
     const passesVectorThreshold = vectorScore >= params.similarityThreshold;
     const passesHybridBoost =
-      params.hybridSearch && lexicalScore >= 0.45 && vectorScore >= Math.max(0.2, params.similarityThreshold - 0.12);
+      params.hybridSearch &&
+      lexicalScore >= 0.25 &&
+      vectorScore >= Math.max(0.15, params.similarityThreshold - 0.18);
 
     if (!passesVectorThreshold && !passesHybridBoost) {
       continue;

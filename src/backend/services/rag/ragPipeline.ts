@@ -1,4 +1,4 @@
-import { Type } from '@google/genai';
+import { Type, type GenerateContentConfig, type GenerateContentResponse } from '@google/genai';
 import type {
   ChatMessage,
   Citation,
@@ -9,8 +9,17 @@ import type {
 } from '../../../shared/types.ts';
 import { DOCUMIND_SYSTEM_INSTRUCTION } from '../../../shared/constants.ts';
 import { getGeminiClient } from '../../config/gemini.ts';
-import { embedQuery } from '../embedding/geminiEmbedding.ts';
-import { searchChunks } from '../retrieval/vectorSearch.ts';
+import {
+  embedQuery,
+  formatGeminiError,
+  isRetryableError,
+  withExponentialBackoff,
+} from '../embedding/geminiEmbedding.ts';
+import {
+  getOverviewFallbackChunks,
+  isOverviewQuery,
+  searchChunks,
+} from '../retrieval/vectorSearch.ts';
 
 export interface RagGenerationPayload {
   answer: string;
@@ -33,6 +42,52 @@ export interface RagQueryResult {
 }
 
 const MAX_CONTEXT_CHARS = 24000;
+
+function getFallbackGenerationModels(primaryModel: string): string[] {
+  const models = [primaryModel];
+  if (primaryModel === 'gemini-4-hydrogen') {
+    models.push('gemini-3.1-flash-lite');
+  } else if (primaryModel === 'gemini-3.1-flash-lite') {
+    models.push('gemini-4-hydrogen');
+  } else {
+    models.push('gemini-4-hydrogen', 'gemini-3.1-flash-lite');
+  }
+  return Array.from(new Set(models));
+}
+
+async function generateContentWithResilience(
+  primaryModel: string,
+  contents: string,
+  config: GenerateContentConfig
+): Promise<GenerateContentResponse> {
+  const ai = getGeminiClient();
+  const candidates = getFallbackGenerationModels(primaryModel);
+  let lastErr: unknown;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const model = candidates[i];
+    const retries = i === 0 ? 2 : 1;
+    try {
+      return await withExponentialBackoff(
+        () =>
+          ai.models.generateContent({
+            model,
+            contents,
+            config,
+          }),
+        retries
+      );
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableError(err)) {
+        throw new Error(formatGeminiError(err), { cause: err });
+      }
+      // Continue to fallback free-tier model on transient 503/429/high-demand
+    }
+  }
+
+  throw new Error(formatGeminiError(lastErr), { cause: lastErr });
+}
 
 export function buildContextPrompt(chunks: RetrievedChunk[]): string {
   let totalChars = 0;
@@ -92,22 +147,26 @@ export async function reformulateConversationalQuery(
   const recent = history.slice(-6);
   if (recent.length === 0) return question;
 
-  const ai = getGeminiClient();
   const transcript = recent
     .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content.slice(0, 500)}`)
     .join('\n');
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: `Given the conversation history below, rewrite the latest user question into a concise, standalone search query that resolves any pronouns or implicit references (like "it", "its", "they", "the former"). If the question is already standalone, return it unchanged. Do not answer the question.\n\nConversation:\n${transcript}\n\nLatest Question: ${question}\n\nStandalone Search Query:`,
-    config: {
-      systemInstruction:
-        'You rewrite follow-up questions into standalone retrieval queries. Return ONLY the rewritten query text without quotes or explanation.',
-    },
-  });
+  try {
+    const response = await generateContentWithResilience(
+      model,
+      `Given the conversation history below, rewrite the latest user question into a concise, standalone search query that resolves any pronouns or implicit references (like "it", "its", "they", "the former"). If the question is already standalone, return it unchanged. Do not answer the question.\n\nConversation:\n${transcript}\n\nLatest Question: ${question}\n\nStandalone Search Query:`,
+      {
+        systemInstruction:
+          'You rewrite follow-up questions into standalone retrieval queries. Return ONLY the rewritten query text without quotes or explanation.',
+      }
+    );
 
-  const rewritten = (response.text || '').trim().replace(/^["']|["']$/g, '');
-  return rewritten.length >= 3 && rewritten.length <= 400 ? rewritten : question;
+    const rewritten = (response.text || '').trim().replace(/^["']|["']$/g, '');
+    return rewritten.length >= 3 && rewritten.length <= 400 ? rewritten : question;
+  } catch {
+    // Graceful fallback: proceed with original question if reformulation hits transient API limits
+    return question;
+  }
 }
 
 export async function executeRagQuery(params: {
@@ -120,6 +179,27 @@ export async function executeRagQuery(params: {
   onStatus?: (stage: 'reformulating' | 'retrieving' | 'generating') => void;
 }): Promise<RagQueryResult> {
   const { userId, knowledgeBaseId, question, history, chunks, config, onStatus } = params;
+
+  const scopedChunks = chunks.filter(
+    (c) =>
+      c.userId === userId &&
+      c.knowledgeBaseId === knowledgeBaseId &&
+      c.embedding.length > 0
+  );
+
+  if (scopedChunks.length === 0) {
+    return {
+      answer:
+        'This knowledge base does not have any indexed document chunks yet. Upload a document or wait for background indexing to finish in Documents, then try asking your question again.',
+      citations: [],
+      confidence: 'insufficient',
+      insufficientEvidence: true,
+      followUpQuestions: [],
+      retrievedChunks: [],
+      retrievalLatencyMs: 0,
+      generationLatencyMs: 0,
+    };
+  }
 
   let retrievalQuery = question.trim();
   let reformulatedQuery: string | undefined;
@@ -140,23 +220,44 @@ export async function executeRagQuery(params: {
   onStatus?.('retrieving');
   const retrievalStart = Date.now();
   const queryEmbedding = await embedQuery(retrievalQuery, config.embeddingModel);
-  const retrievedChunks = searchChunks({
+  let retrievedChunks = searchChunks({
     userId,
     knowledgeBaseId,
     queryText: retrievalQuery,
     queryEmbedding,
-    chunks,
+    chunks: scopedChunks,
     topK: config.topK,
     similarityThreshold: config.similarityThreshold,
     hybridSearch: config.hybridSearch,
     rerankingEnabled: config.rerankingEnabled,
   });
+
+  // Adaptive fallback for broad, paraphrased, or cross-lingual queries that fall just under strict threshold
+  if (retrievedChunks.length === 0 && config.similarityThreshold > 0.18) {
+    retrievedChunks = searchChunks({
+      userId,
+      knowledgeBaseId,
+      queryText: retrievalQuery,
+      queryEmbedding,
+      chunks: scopedChunks,
+      topK: config.topK,
+      similarityThreshold: 0.18,
+      hybridSearch: config.hybridSearch,
+      rerankingEnabled: config.rerankingEnabled,
+    });
+  }
+
+  // Broad overview/summarization queries should inspect representative passages from the KB
+  if (retrievedChunks.length === 0 && isOverviewQuery(retrievalQuery)) {
+    retrievedChunks = getOverviewFallbackChunks(userId, knowledgeBaseId, scopedChunks, config.topK);
+  }
+
   const retrievalLatencyMs = Date.now() - retrievalStart;
 
   if (retrievedChunks.length === 0) {
     return {
       answer:
-        'The uploaded documents in this knowledge base do not contain passages matching your question above the configured similarity threshold. Try uploading relevant source documents, rephrasing your query, or adjusting the similarity threshold in RAG Configuration.',
+        'The uploaded documents in this knowledge base do not contain passages matching your question above the configured similarity threshold. Try rephrasing your query using terms from the document or lowering the similarity threshold in RAG Configuration.',
       citations: [],
       confidence: 'insufficient',
       insufficientEvidence: true,
@@ -170,7 +271,6 @@ export async function executeRagQuery(params: {
 
   onStatus?.('generating');
   const generationStart = Date.now();
-  const ai = getGeminiClient();
   const contextBlock = buildContextPrompt(retrievedChunks);
 
   const userPrompt = `User Question: ${question}
@@ -180,10 +280,10 @@ ${contextBlock}
 
 Provide a grounded response citing only the exact chunk_id values from the retrieved passages above.`;
 
-  const response = await ai.models.generateContent({
-    model: config.generationModel,
-    contents: userPrompt,
-    config: {
+  const response = await generateContentWithResilience(
+    config.generationModel,
+    userPrompt,
+    {
       systemInstruction: `${DOCUMIND_SYSTEM_INSTRUCTION}\n\nKeep answers clear, well-structured in Markdown, and stay within roughly ${config.maxOutputTokens} tokens.`,
       responseMimeType: 'application/json',
       responseSchema: {
@@ -214,11 +314,14 @@ Provide a grounded response citing only the exact chunk_id values from the retri
         },
         required: ['answer', 'cited_chunk_ids', 'confidence', 'insufficient_evidence'],
       },
-    },
-  });
+    }
+  );
 
   const generationLatencyMs = Date.now() - generationStart;
-  const rawJson = (response.text || '{}').trim();
+  const rawJson = (response.text || '{}')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '');
 
   let parsed: Partial<RagGenerationPayload>;
   try {

@@ -156,6 +156,18 @@ chatRouter.post('/', async (req: AuthenticatedRequest, res) => {
     }
   } catch (err: unknown) {
     console.error('RAG chat error:', err);
+    await store.mutate((db) => {
+      db.messages = db.messages.filter((m) => m.id !== userMessage.id);
+      const conv = db.conversations.find((c) => c.id === activeConvId);
+      if (conv) {
+        const remaining = db.messages.filter((m) => m.conversationId === activeConvId).length;
+        if (remaining === 0 && !context.conversation) {
+          db.conversations = db.conversations.filter((c) => c.id !== activeConvId);
+        } else {
+          conv.messageCount = remaining;
+        }
+      }
+    });
     const errMsg = err instanceof Error ? err.message : 'Failed to generate response.';
     const status = (err as { statusCode?: number })?.statusCode || 500;
     if (useStream) {

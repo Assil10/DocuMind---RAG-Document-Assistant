@@ -135,7 +135,7 @@ export const api = {
     ): Promise<{
       results: Array<{
         filename: string;
-        status: 'indexed' | 'duplicate' | 'failed';
+        status: 'indexed' | 'processing' | 'duplicate' | 'failed';
         document?: Omit<DocumentRecord, 'extractedPages'>;
         error?: string;
       }>;

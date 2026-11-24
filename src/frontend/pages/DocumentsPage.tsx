@@ -63,6 +63,15 @@ export function DocumentsPage({
     }
   };
 
+  const refreshDocs = async () => {
+    try {
+      const docRes = await api.documents.list();
+      setDocs(docRes.documents);
+    } catch {
+      // Silent background refresh
+    }
+  };
+
   useEffect(() => {
     loadAll();
   }, []);
@@ -72,6 +81,22 @@ export function DocumentsPage({
       setSelectedKbId(initialKnowledgeBaseId);
     }
   }, [initialKnowledgeBaseId]);
+
+  const hasActiveProcessing = useMemo(
+    () =>
+      docs.some((d) =>
+        ['uploaded', 'extracting', 'chunking', 'embedding'].includes(d.processingStatus),
+      ),
+    [docs],
+  );
+
+  useEffect(() => {
+    if (!hasActiveProcessing) return;
+    const timer = window.setInterval(() => {
+      void refreshDocs();
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [hasActiveProcessing]);
 
   const kbNameMap = useMemo(() => new Map(kbs.map((k) => [k.id, k.name])), [kbs]);
 
@@ -141,6 +166,11 @@ export function DocumentsPage({
             kind: 'ok',
             text: `${item.filename}: Indexed (${item.document?.chunkCount ?? 0} chunks, ${item.document?.pageCount ?? 1} pages).`,
           });
+        } else if (item.status === 'processing') {
+          feedback.push({
+            kind: 'ok',
+            text: `${item.filename}: Extracted & chunked (${item.document?.totalChunksToEmbed ?? 0} chunks, ${item.document?.pageCount ?? 1} pages). Generating embeddings in background with rate-limit pacing...`,
+          });
         } else {
           feedback.push({
             kind: 'err',
@@ -168,12 +198,21 @@ export function DocumentsPage({
     try {
       const res = await api.documents.reprocess(docId);
       setDocs((prev) => prev.map((d) => (d.id === docId ? res.document : d)));
-      setMessages([
-        {
-          kind: 'ok',
-          text: `Reprocessed "${res.document.filename}" (${res.document.chunkCount} chunks indexed).`,
-        },
-      ]);
+      if (res.document.processingStatus === 'embedding') {
+        setMessages([
+          {
+            kind: 'ok',
+            text: `Reprocessing "${res.document.filename}" (${res.document.totalChunksToEmbed ?? 0} chunks) in background with rate-limit pacing. Progress updates automatically below.`,
+          },
+        ]);
+      } else {
+        setMessages([
+          {
+            kind: 'ok',
+            text: `Reprocessed "${res.document.filename}" (${res.document.chunkCount} chunks indexed).`,
+          },
+        ]);
+      }
     } catch (err: unknown) {
       setMessages([
         {
@@ -438,10 +477,16 @@ export function DocumentsPage({
                       {doc.pageCount}
                     </td>
                     <td className="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-slate-700 dark:text-slate-300">
-                      {doc.chunkCount}
+                      {doc.processingStatus === 'embedding' && doc.totalChunksToEmbed
+                        ? `${doc.embeddedChunkCount ?? 0}/${doc.totalChunksToEmbed}`
+                        : doc.chunkCount}
                     </td>
                     <td className="px-3 py-3.5">
-                      <StatusLabel status={doc.processingStatus} />
+                      <StatusLabel
+                        status={doc.processingStatus}
+                        embedded={doc.embeddedChunkCount}
+                        total={doc.totalChunksToEmbed}
+                      />
                     </td>
                     <td className="px-3 py-3.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                       {new Date(doc.createdAt).toLocaleDateString()}
@@ -459,14 +504,21 @@ export function DocumentsPage({
                         </button>
                         <button
                           type="button"
-                          disabled={reprocessingId === doc.id}
+                          disabled={
+                            reprocessingId === doc.id ||
+                            doc.processingStatus === 'embedding'
+                          }
                           onClick={() => handleReprocess(doc.id)}
                           className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-400"
                           title="Reprocess / Re-index document"
                           aria-label={`Reprocess ${doc.filename}`}
                         >
                           <RefreshCw
-                            className={`h-4 w-4 ${reprocessingId === doc.id ? 'animate-spin' : ''}`}
+                            className={`h-4 w-4 ${
+                              reprocessingId === doc.id || doc.processingStatus === 'embedding'
+                                ? 'animate-spin'
+                                : ''
+                            }`}
                           />
                         </button>
                         <button

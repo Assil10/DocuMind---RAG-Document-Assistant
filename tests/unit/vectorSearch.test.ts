@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { DocumentChunk } from '../../src/shared/types.ts';
-import { cosineSimilarity, searchChunks } from '../../src/backend/services/retrieval/vectorSearch.ts';
+import {
+  cosineSimilarity,
+  getOverviewFallbackChunks,
+  isOverviewQuery,
+  searchChunks,
+  tokenize,
+} from '../../src/backend/services/retrieval/vectorSearch.ts';
 
 function makeChunk(overrides: Partial<DocumentChunk>): DocumentChunk {
   return {
@@ -94,5 +100,25 @@ describe('Vector & Hybrid Retrieval', () => {
     });
 
     expect(results).toHaveLength(0);
+  });
+
+  it('preserves accented French and German terms in lexical tokenization', () => {
+    const tokens = tokenize('Étiquetage morphologique des catégories et Übung für Anfänger');
+    expect(tokens).toContain('etiquetage');
+    expect(tokens).toContain('categories');
+    expect(tokens).toContain('ubung');
+    expect(tokens).toContain('anfanger');
+  });
+
+  it('detects overview queries and selects representative fallback chunks', () => {
+    expect(isOverviewQuery('What is this document about?')).toBe(true);
+    expect(isOverviewQuery('Summarize the main topics')).toBe(true);
+    expect(isOverviewQuery('What is the exact p-value in Table 2?')).toBe(false);
+
+    const chunks = Array.from({ length: 10 }, (_, idx) =>
+      makeChunk({ id: `c-${idx}`, chunkIndex: idx, content: `Section ${idx}` })
+    );
+    const picked = getOverviewFallbackChunks('user-a', 'kb-1', chunks, 3);
+    expect(picked.map((c) => c.chunkId)).toEqual(['c-0', 'c-5', 'c-9']);
   });
 });

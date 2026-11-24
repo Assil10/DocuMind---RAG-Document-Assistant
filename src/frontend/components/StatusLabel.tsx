@@ -8,7 +8,15 @@ import {
 } from 'lucide-react';
 import type { ProcessingStatus, RagConfidence } from '../../shared/types.ts';
 
-export function StatusLabel({ status }: { status: ProcessingStatus }) {
+export function StatusLabel({
+  status,
+  embedded,
+  total,
+}: {
+  status: ProcessingStatus;
+  embedded?: number;
+  total?: number;
+}) {
   switch (status) {
     case 'indexed':
       return (
@@ -26,9 +34,9 @@ export function StatusLabel({ status }: { status: ProcessingStatus }) {
       );
     case 'embedding':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-400">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-indigo-700 dark:text-indigo-400">
           <Cpu className="h-3.5 w-3.5 shrink-0" />
-          Embedding
+          {total && total > 0 ? `Embedding (${embedded ?? 0}/${total})` : 'Embedding'}
         </span>
       );
     case 'chunking':

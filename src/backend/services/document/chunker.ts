@@ -109,6 +109,34 @@ export function chunkExtractedPages(
   let chunkIndex = 0;
   let activeHeading: string | undefined;
 
+  let currentUnits: Array<{ text: string; pageNumber: number }> = [];
+  let currentTokens = 0;
+  let chunkStartOffset = 0;
+
+  const flushChunk = () => {
+    if (currentUnits.length === 0) return;
+    const content = currentUnits.map((u) => u.text).join('\n\n').trim();
+    if (!content) return;
+
+    const detected = detectHeading(content);
+    if (detected) activeHeading = detected;
+
+    const startOffset = chunkStartOffset;
+    const endOffset = startOffset + content.length;
+
+    chunks.push({
+      id: crypto.randomUUID(),
+      chunkIndex,
+      content,
+      pageNumber: currentUnits[0].pageNumber,
+      startOffset,
+      endOffset,
+      tokenCount: estimateTokens(content),
+      heading: detected ?? activeHeading,
+    });
+    chunkIndex++;
+  };
+
   for (const page of pages) {
     const pageText = page.text.trim();
     if (!pageText) continue;
@@ -116,45 +144,17 @@ export function chunkExtractedPages(
     const rawUnits = splitIntoSemanticUnits(pageText);
     const units = rawUnits.flatMap((u) => forceSplitLongUnit(u, targetTokens));
 
-    let currentUnits: string[] = [];
-    let currentTokens = 0;
-    let chunkStartOffset = globalOffset;
-
-    const flushChunk = () => {
-      if (currentUnits.length === 0) return;
-      const content = currentUnits.join('\n\n').trim();
-      if (!content) return;
-
-      const detected = detectHeading(content);
-      if (detected) activeHeading = detected;
-
-      const startOffset = chunkStartOffset;
-      const endOffset = startOffset + content.length;
-
-      chunks.push({
-        id: crypto.randomUUID(),
-        chunkIndex,
-        content,
-        pageNumber: page.pageNumber,
-        startOffset,
-        endOffset,
-        tokenCount: estimateTokens(content),
-        heading: detected ?? activeHeading,
-      });
-      chunkIndex++;
-    };
-
-    for (const unit of units) {
-      const unitTokens = estimateTokens(unit);
+    for (const unitText of units) {
+      const unitTokens = estimateTokens(unitText);
       if (currentUnits.length > 0 && currentTokens + unitTokens > targetTokens) {
         flushChunk();
 
         // Build overlap tail from trailing units of the flushed chunk
-        const overlapUnits: string[] = [];
+        const overlapUnits: Array<{ text: string; pageNumber: number }> = [];
         let overlapCount = 0;
         for (let i = currentUnits.length - 1; i >= 0; i--) {
           const candidate = currentUnits[i];
-          const candTokens = estimateTokens(candidate);
+          const candTokens = estimateTokens(candidate.text);
           if (overlapCount + candTokens > overlapTokens && overlapUnits.length > 0) {
             break;
           }
@@ -163,20 +163,24 @@ export function chunkExtractedPages(
           if (overlapCount >= overlapTokens) break;
         }
 
-        const prevChunkLength = currentUnits.join('\n\n').length;
-        const overlapLength = overlapUnits.join('\n\n').length;
+        const prevChunkLength = currentUnits.map((u) => u.text).join('\n\n').length;
+        const overlapLength = overlapUnits.map((u) => u.text).join('\n\n').length;
         chunkStartOffset = chunkStartOffset + Math.max(0, prevChunkLength - overlapLength);
-        currentUnits = [...overlapUnits, unit];
+        currentUnits = [...overlapUnits, { text: unitText, pageNumber: page.pageNumber }];
         currentTokens = overlapCount + unitTokens;
       } else {
-        currentUnits.push(unit);
+        if (currentUnits.length === 0) {
+          chunkStartOffset = globalOffset;
+        }
+        currentUnits.push({ text: unitText, pageNumber: page.pageNumber });
         currentTokens += unitTokens;
       }
     }
 
-    flushChunk();
     globalOffset += pageText.length + 2;
   }
+
+  flushChunk();
 
   return chunks;
 }

@@ -320,6 +320,13 @@ export function ChatPage({
                 chunks via vector + lexical search and validates every citation against retrieved
                 passages.
               </p>
+              {selectedKb && selectedKb.chunkCount === 0 && (
+                <div className="mt-4 w-full rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                  Knowledge Base <span className="font-semibold">{selectedKb.name}</span> currently
+                  has 0 indexed chunks. Upload a document or wait for background embedding to finish
+                  in <span className="font-semibold">Documents</span> before querying.
+                </div>
+              )}
               <div className="mt-6 grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
                 {[
                   'What are the main differences between supervised and unsupervised learning according to my documents?',
